@@ -1,0 +1,13 @@
+{
+  "name": "achroma-browser",
+  "version": "1.0.0",
+  "description": "Achroma: a whole web browser and proxy in one page.",
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

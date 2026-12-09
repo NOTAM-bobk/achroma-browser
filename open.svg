@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/1999/xhtml" style="height: 100%;">
+
+<title>Achroma Browser</title>
+
+<button
+    onclick="launch()"
+    style=
+        "
+            width: 100%; height: 100%; font-size: 16pt; font-family: 'Comic Sans MS', sans-serif;
+            cursor: pointer;
+        "
+>
+    open achroma
+</button>
+
+<script><![CDATA[
+    // This file does double duty, because on a host that serves .html as
+    // text/plain it is the only document here that runs at all. Opened, it
+    // writes the UI into a blank window. Loaded as open.svg?px=register in a
+    // hidden frame of that window, it installs the service worker, which the
+    // written page cannot do itself -- its own container throws on every call
+    // -- and reports back. The worker then answers that window's frames.
+
+    // The UI next to this file is the one this deployment was built with; the
+    // repository copy is the fallback, for a host that serves the launcher but
+    // not its HTML (or a network that blocks the host entirely).
+    var RAW = 'https://raw.githubusercontent.com/NOTAM-bobk/achroma-browser/main/index.html';
+
+    var picked = null;
+
+    function ui() {
+        if (picked) return picked;
+        picked = fetch('index.html', { cache: 'no-store' }).then(function (r) {
+            if (!r.ok) throw new Error('index.html answered ' + r.status);
+            return r.text();
+        }).catch(function () {
+            return fetch(RAW, { cache: 'no-store' }).then(function (r) {
+                if (!r.ok) throw new Error('raw.githubusercontent.com answered ' + r.status);
+                return r.text();
+            });
+        });
+        picked.catch(function () { picked = null; });
+        return picked;
+    }
+
+    function fail(err) {
+        var text = 'Could not load the browser: ' + ((err && err.message) || err);
+        document.title = text;
+        var button = document.querySelector('button');
+        if (button) button.textContent = text;
+    }
+
+    function launch() {
+        // The window is opened first, while the click is still the reason
+        // anything is happening; a popup asked for after the fetch is blocked.
+        var n = window.open('about:blank', '_blank');
+        if (!n) return; // popup blocked: the button is still there to click
+        ui().then(function (text) {
+            var d = n.document;
+            d.open();
+            d.write(text);
+            d.close();
+
+            window.close();
+        }, function (err) {
+            try { n.close(); } catch (e) { }
+            fail(err);
+        });
+    }
+
+    function register() {
+        var tell = function (ok, error) {
+            parent.postMessage({ __px: 'registered', ok: ok, error: error }, location.origin);
+        };
+        var sw = navigator.serviceWorker;
+        if (!sw) return tell(false, 'This browser has no service workers.');
+
+        sw.register('./sw.js', { scope: './' }).then(function (reg) {
+            return new Promise(function (done, fail) {
+                // Wait for a worker that can answer requests.
+                var tick = function () {
+                    var w = reg.installing || reg.waiting || reg.active;
+                    if (reg.active) return done(reg.active);
+                    if (w) return w.addEventListener('statechange', tick, { once: true });
+                    fail(new Error('the worker went away while installing'));
+                };
+                tick();
+            });
+        }).then(function (worker) {
+            return new Promise(function (done) {
+                // Ask whether it came up. No answer is not an error.
+                var t = setTimeout(function () { done(true); }, 8000);
+                var on = function (e) {
+                    if (!e.data || e.data.__px !== 'config') return;
+                    clearTimeout(t);
+                    sw.removeEventListener('message', on);
+                    done(!!e.data.ok);
+                };
+                sw.addEventListener('message', on);
+                // The relay Settings picked, if the page sent one along; the
+                // worker keeps the one it already has otherwise.
+                var wisp = new URLSearchParams(location.search).get('wisp');
+                worker.postMessage(wisp ? { __px: 'config', wisp: wisp } : { __px: 'config' });
+            });
+        }).then(function (ok) {
+            tell(ok, ok ? '' : 'The worker is running but could not load libcurl.js.');
+        }, function (e) {
+            tell(false, 'Could not start sw.js: ' + ((e && e.message) || e));
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (/(?:^|[?&])px=register(?:&|$)/.test(location.search)) {
+            register();
+            return;
+        }
+        // A popup opened without a click is usually blocked, which is fine:
+        // the page is a button, and clicking it opens the window properly.
+        launch();
+    });
+]]></script>
+
+</svg>
