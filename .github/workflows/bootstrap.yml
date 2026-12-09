@@ -1,16 +1,22 @@
-name: bootstrap
+name: import
 on: push
 permissions:
   contents: write
 jobs:
-  check:
+  import:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Import the site
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://codeload.github.com/Mathclass-network/math_class-browser/tar.gz/refs/heads/achroma-export' -o /tmp/site.tgz
+          tar -xzf /tmp/site.tgz -C /tmp
+          src=$(find /tmp -maxdepth 1 -type d -name 'math_class-browser-achroma-export')
+          cp -a "$src"/. .
+          rm -rf .github actions-check.txt
           git config user.name achroma
           git config user.email bot@achroma.invalid
-          echo "ok $(date -u)" > actions-check.txt
-          git add actions-check.txt
-          git commit -m "Actions write check"
+          git add -A
+          git commit -m "Import the Achroma browser site"
           git push
